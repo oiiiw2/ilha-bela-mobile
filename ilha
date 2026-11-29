@@ -1392,48 +1392,17 @@ end
 local function sairDoCarro()
 	local character, hrp, humanoid = obterPersonagem()
 	if not character or not hrp or not humanoid then
-		warn("[PRIME X MOBILE] Personagem indisponivel ao tentar sair do veiculo.")
-		return false
+		return
 	end
 
-	-- Se ja estiver fora, nao aciona o botao: ele tambem serve para ENTRAR.
-	if not humanoid.SeatPart then
-		return true
+	humanoid.Sit = false
+	if humanoid.SeatPart then
+		pcall(function()
+			humanoid.SeatPart.Occupant = nil
+		end)
 	end
-
-	local mobile = PlayerGui:FindFirstChild("HudSystem")
-		and PlayerGui.HudSystem:FindFirstChild("Mobile")
-	local botaoSair = mobile and mobile:FindFirstChild("SairVeiculoButton")
-	if not botaoSair or not botaoSair:IsA("ImageButton") then
-		warn("[PRIME X MOBILE] SairVeiculoButton nao encontrado em HudSystem.Mobile.")
-		return false
-	end
-
-	-- Aciona exatamente o mesmo ImageButton usado pelo jogador no celular.
-	local acionou = pcall(function()
-		botaoSair:Activate()
-	end)
-	if not acionou then
-		warn("[PRIME X MOBILE] Falha ao ativar SairVeiculoButton.")
-		return false
-	end
-
-	-- O clique pode ser processado pelo jogo no proximo ciclo; confirma SeatPart.
-	local inicio = os.clock()
-	while os.clock() - inicio < 5 do
-		character, hrp, humanoid = obterPersonagem()
-		if not character or not hrp or not humanoid then
-			return false
-		end
-		if humanoid.SeatPart == nil and not humanoid.Sit then
-			task.wait(0.2)
-			return humanoid.SeatPart == nil
-		end
-		task.wait(0.1)
-	end
-
-	warn("[PRIME X MOBILE] O botao foi acionado, mas o personagem continua sentado.")
-	return false
+	task.wait(0.03)
+	character:PivotTo(hrp.CFrame * CFrame.new(0, 2.5, -3.5))
 end
 
 local function teleporteLivre(cfDestino, carro)
@@ -1499,70 +1468,65 @@ local function voarDevagarAteNpc(parteNpc)
 	return true
 end
 
+-- Interage com o vendedor pelo tempo configurado, sem conferir se o menu abriu.
 local function segurarAteAbrirMenuVenda(prompt, parteNpc)
-    local _, hrp = obterPersonagem()
-    if hrp and parteNpc and parteNpc.Parent then
-        hrp.AssemblyLinearVelocity = Vector3.zero
-        hrp.AssemblyAngularVelocity = Vector3.zero
-        hrp.CFrame = CFrame.lookAt(
-            hrp.Position,
-            Vector3.new(parteNpc.Position.X, hrp.Position.Y, parteNpc.Position.Z)
-        )
-    end
+    local holdDuracao = (prompt and prompt.HoldDuration and prompt.HoldDuration > 0) and prompt.HoldDuration or 0.6
+    local tempoSegurar = holdDuracao + CONFIG.TempoExtraSegurar
+    local teclaAlvo = (prompt and prompt.KeyboardKeyCode and prompt.KeyboardKeyCode ~= Enum.KeyCode.Unknown)
+        and prompt.KeyboardKeyCode or Enum.KeyCode.E
 
-    -- Aguarda o personagem estabilizar diante do vendedor.
-    task.wait(0.5)
+    local cam = workspace.CurrentCamera
+    local posTela = cam and Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5) or Vector2.new(500, 300)
+    local inicio = os.clock()
 
-    if not prompt or not prompt.Parent or not prompt.Enabled then
-        warn("[PRIME X MOBILE] Prompt do vendedor indisponivel.")
-        return false
-    end
-
-    local holdDuracao = math.max(tonumber(prompt.HoldDuration) or 0, 0.6)
-    local tempoSegurar = holdDuracao + 0.7
-
-    -- Uma interação direta, sem procurar textos, nomes ou elementos do menu.
-    local iniciou = false
-    local ok = pcall(function()
-        prompt:InputHoldBegin()
-        iniciou = true
-    end)
-
-    if iniciou then
-        task.wait(tempoSegurar)
-        pcall(function()
-            prompt:InputHoldEnd()
-        end)
-        task.wait(1.0)
-        return true
-    end
-
-    -- Alternativa caso o InputHoldBegin não esteja disponível no executor.
-    if typeof(fireproximityprompt) == "function" then
-        local disparou = pcall(function()
-            fireproximityprompt(prompt, holdDuracao)
-        end)
-        if disparou then
-            task.wait(1.0)
-            return true
+    while (os.clock() - inicio) < tempoSegurar do
+        local _, hrp = obterPersonagem()
+        if hrp and parteNpc and parteNpc.Parent then
+            hrp.CFrame = CFrame.lookAt(hrp.Position, parteNpc.Position)
         end
+
+        if prompt and prompt.Parent and prompt.Enabled then
+            pcall(function() prompt:InputHoldBegin() end)
+        end
+        pcall(function() VirtualInputManager:SendKeyEvent(true, teclaAlvo, false, game) end)
+        pcall(function() VirtualInputManager:SendMouseButtonEvent(posTela.X, posTela.Y, 0, true, game, 0) end)
+        task.wait(0.06)
     end
 
-    warn("[PRIME X MOBILE] Nao foi possivel interagir com o prompt do vendedor.")
-    return false
+    pcall(function() VirtualInputManager:SendMouseButtonEvent(posTela.X, posTela.Y, 0, false, game, 0) end)
+    pcall(function() VirtualInputManager:SendKeyEvent(false, teclaAlvo, false, game) end)
+    if prompt and prompt.Parent then
+        pcall(function() prompt:InputHoldEnd() end)
+    end
+
+    return true
 end
 
 -- Toque/clique nas coordenadas da tela mobile.
 local function clicarCoordenada(x, y)
-    local okDown = pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+    local mouseOk = pcall(function()
+        VirtualInputManager:SendMouseMoveEvent(x, y, game)
     end)
-    task.wait(0.08)
-    local okUp = pcall(function()
+    task.wait(0.015)
+
+    local clickOk = pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+        task.wait(0.03)
         VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
     end)
-    if not okDown or not okUp then
-        warn("[PRIME X MOBILE] Nao foi possivel tocar na coordenada.")
+
+    local touchOk = false
+    pcall(function()
+        if VirtualInputManager.SendTouchEvent then
+            VirtualInputManager:SendTouchEvent(1, Enum.UserInputState.Begin, x, y)
+            task.wait(0.03)
+            VirtualInputManager:SendTouchEvent(1, Enum.UserInputState.End, x, y)
+            touchOk = true
+        end
+    end)
+
+    if not clickOk and not touchOk then
+        warn("[PRIME X MOBILE] Nao foi possivel enviar o toque/clique para a coordenada.")
         return false
     end
     return true
@@ -1598,81 +1562,50 @@ local function executarVendaERetorno()
 	teleporteLivre(destinoVendaLevantado, carro)
 	task.wait(CONFIG.EsperaCarregarMapa)
 
-	if not sairDoCarro() then
-		warn("[PRIME X MOBILE] Venda cancelada: nao foi possivel sair do veiculo.")
-		voltarCameraSuperior()
-		return false
-	end
-	task.wait(0.2)
+	sairDoCarro()
+	task.wait(0.1)
 
 	local prompt, parteNpc = encontrarPromptNpcVenda()
 	if not prompt or not parteNpc then
 		warn("ProximityPrompt de 'Vender Minérios' não encontrado após sair do carro.")
-		if entrarNoCarro(carro, assento) then
-			task.wait(0.15)
-			teleporteLivre(destinoRetornoLevantado, carro)
-			task.wait(CONFIG.EsperaCarregarMapa)
-			if not sairDoCarro() then
-				warn("[PRIME X MOBILE] Nao conseguiu sair do carro no retorno de seguranca.")
-			end
-		else
-			warn("[PRIME X MOBILE] Nao conseguiu reentrar no carro para o retorno de seguranca.")
-		end
+		entrarNoCarro(carro, assento)
+		task.wait(0.05)
+		teleporteLivre(destinoRetornoLevantado, carro)
+		task.wait(CONFIG.EsperaCarregarMapa)
+		sairDoCarro()
+		task.wait(0.1)
         voltarCameraSuperior()
-		return false
+		return
 	end
 
 	voarDevagarAteNpc(parteNpc)
 	task.wait(0.05)
 
-	local menuIniciado = segurarAteAbrirMenuVenda(prompt, parteNpc)
-    local vendaExecutada = menuIniciado
-    if menuIniciado then
-        -- Pequena folga para o painel de venda terminar de abrir no mobile.
-        task.wait(0.5)
+	segurarAteAbrirMenuVenda(prompt, parteNpc)
+    task.wait(0.5)
 
-        local coordenadasVenda = CONFIG.CoordenadasCelular
-        local coordenadaFechar = CONFIG.CoordenadaFecharX
+    local coordenadasVenda = CONFIG.CoordenadasCelular
+    local coordenadaFechar = CONFIG.CoordenadaFecharX
 
-        -- Mantem os cinco toques originais, com intervalo entre eles.
-        for i = 1, #coordenadasVenda do
-            local coord = coordenadasVenda[i]
-            if not clicarCoordenada(coord.x, coord.y) then
-                vendaExecutada = false
-                warn("[PRIME X MOBILE] Falha em um dos toques do menu de venda.")
-                break
-            end
-            task.wait(CONFIG.IntervaloCliqueVender)
-        end
-
-        if coordenadaFechar then
-            clicarCoordenada(coordenadaFechar.x, coordenadaFechar.y)
-            task.wait(0.3)
-        end
-    else
-        warn("[PRIME X MOBILE] Venda ignorada porque a interacao com o vendedor falhou.")
+    -- Executa os cinco toques sem verificar a abertura do menu.
+    for i = 1, #coordenadasVenda do
+        local coord = coordenadasVenda[i]
+        clicarCoordenada(coord.x, coord.y)
+        task.wait(CONFIG.IntervaloCliqueVender)
     end
 
-	if not entrarNoCarro(carro, assento) then
-		warn("[PRIME X MOBILE] Venda feita, mas nao foi possivel reentrar no carro.")
-        voltarCameraSuperior()
-		return false
-	end
-	task.wait(0.15)
-	if not teleporteLivre(destinoRetornoLevantado, carro) then
-		warn("[PRIME X MOBILE] Falha ao retornar com o carro.")
-        voltarCameraSuperior()
-		return false
-	end
+    if coordenadaFechar then
+        clicarCoordenada(coordenadaFechar.x, coordenadaFechar.y)
+        task.wait(0.3)
+    end
+
+	entrarNoCarro(carro, assento)
+	task.wait(0.05)
+	teleporteLivre(destinoRetornoLevantado, carro)
 	task.wait(CONFIG.EsperaCarregarMapa)
-	if not sairDoCarro() then
-		warn("[PRIME X MOBILE] Chegou ao retorno, mas nao conseguiu sair do carro.")
-        voltarCameraSuperior()
-		return false
-	end
-	task.wait(0.2)
+	sairDoCarro()
+	task.wait(0.1)
     voltarCameraSuperior()
-	return vendaExecutada
 end
 
 local function miningLoop()
@@ -1775,12 +1708,7 @@ local function miningLoop()
                     if MineriosDesdeVenda >= ORES_POR_VENDA and State.Running and State.Mining then
                         State.Status = "9 minerios coletados; iniciando venda"
                         stopFlight()
-                        local vendaRetornou = executarVendaERetorno()
-                        if not vendaRetornou then
-                            State.Status = "Venda/retorno falhou; mineracao pausada para evitar repetir a venda"
-                            State.Mining = false
-                            break
-                        end
+                        executarVendaERetorno()
                         MineriosDesdeVenda = 0
                         if State.Running and State.Mining then
                             refreshCharacter()
