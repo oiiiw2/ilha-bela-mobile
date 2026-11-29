@@ -1535,63 +1535,93 @@ end
 local function executarVendaERetorno()
     -- Suspende a camera superior durante todo o trajeto e a venda.
     pararCameraMineracao(true)
-	local character, hrp = obterPersonagem()
-	if not character or not hrp then
-		warn("Personagem ou HumanoidRootPart não encontrado.")
+    local character, hrp = obterPersonagem()
+    if not character or not hrp then
+        warn("Personagem ou HumanoidRootPart nao encontrado.")
         voltarCameraSuperior()
-		return
-	end
+        return false
+    end
 
-	local offsetAltura = Vector3.new(0, CONFIG.AlturaLevantadaTp, 0)
-	local destinoVendaLevantado = CFrame.new(CONFIG.PosicaoVenda + offsetAltura)
-	local destinoRetornoLevantado = CFrame.new(CONFIG.PosicaoRetorno + offsetAltura)
+    local offsetAltura = Vector3.new(0, CONFIG.AlturaLevantadaTp, 0)
+    local destinoVendaLevantado = CFrame.new(CONFIG.PosicaoVenda + offsetAltura)
+    local destinoRetornoLevantado = CFrame.new(CONFIG.PosicaoRetorno + offsetAltura)
 
-	local carro, assento = encontrarMeuCarroPerto()
-	if not carro or not assento then
-		warn("Seu carro não foi encontrado no raio de " .. CONFIG.RaioDetectarCarro .. " studs.")
+    local carro, assento = encontrarMeuCarroPerto()
+    if not carro or not assento then
+        warn("Seu carro nao foi encontrado no raio de " .. CONFIG.RaioDetectarCarro .. " studs.")
         voltarCameraSuperior()
-		return
-	end
+        return false
+    end
 
-	if not entrarNoCarro(carro, assento) then
-		warn("Não foi possível sentar no seu carro.")
+    if not entrarNoCarro(carro, assento) then
+        warn("Nao foi possivel sentar no seu carro.")
         voltarCameraSuperior()
-		return
-	end
+        return false
+    end
 
-	teleporteLivre(destinoVendaLevantado, carro)
-	task.wait(CONFIG.EsperaCarregarMapa)
-
-	sairDoCarro()
-	task.wait(0.1)
-
-	local prompt, parteNpc = encontrarPromptNpcVenda()
-	if not prompt or not parteNpc then
-		warn("ProximityPrompt de 'Vender Minérios' não encontrado após sair do carro.")
-		entrarNoCarro(carro, assento)
-		task.wait(0.05)
-		teleporteLivre(destinoRetornoLevantado, carro)
-		task.wait(CONFIG.EsperaCarregarMapa)
-		sairDoCarro()
-		task.wait(0.1)
+    if not teleporteLivre(destinoVendaLevantado, carro) then
+        warn("Falha ao ir ate o local de venda.")
         voltarCameraSuperior()
-		return
-	end
+        return false
+    end
+    task.wait(CONFIG.EsperaCarregarMapa)
 
-	voarDevagarAteNpc(parteNpc)
-	task.wait(0.05)
+    sairDoCarro()
+    task.wait(0.1)
 
-	segurarAteAbrirMenuVenda(prompt, parteNpc)
+    local prompt, parteNpc = encontrarPromptNpcVenda()
+    if not prompt or not parteNpc then
+        warn("ProximityPrompt de 'Vender Minerios' nao encontrado apos sair do carro.")
+        if entrarNoCarro(carro, assento) then
+            task.wait(0.05)
+            teleporteLivre(destinoRetornoLevantado, carro)
+            task.wait(CONFIG.EsperaCarregarMapa)
+            sairDoCarro()
+            task.wait(0.1)
+        end
+        voltarCameraSuperior()
+        return false
+    end
+
+    if not voarDevagarAteNpc(parteNpc) then
+        warn("Nao foi possivel chegar perto do vendedor.")
+        if entrarNoCarro(carro, assento) then
+            task.wait(0.05)
+            teleporteLivre(destinoRetornoLevantado, carro)
+            task.wait(CONFIG.EsperaCarregarMapa)
+            sairDoCarro()
+            task.wait(0.1)
+        end
+        voltarCameraSuperior()
+        return false
+    end
+    task.wait(0.05)
+
+    -- Mantem o fluxo solicitado: interage e executa os cliques sem checagem do menu.
+    segurarAteAbrirMenuVenda(prompt, parteNpc)
     task.wait(0.5)
 
     local coordenadasVenda = CONFIG.CoordenadasCelular
     local coordenadaFechar = CONFIG.CoordenadaFecharX
+    if type(coordenadasVenda) ~= "table" or #coordenadasVenda == 0 then
+        warn("Coordenadas de venda do celular nao configuradas.")
+        if entrarNoCarro(carro, assento) then
+            task.wait(0.05)
+            teleporteLivre(destinoRetornoLevantado, carro)
+            task.wait(CONFIG.EsperaCarregarMapa)
+            sairDoCarro()
+            task.wait(0.1)
+        end
+        voltarCameraSuperior()
+        return false
+    end
 
-    -- Executa os cinco toques sem verificar a abertura do menu.
     for i = 1, #coordenadasVenda do
         local coord = coordenadasVenda[i]
-        clicarCoordenada(coord.x, coord.y)
-        task.wait(CONFIG.IntervaloCliqueVender)
+        if coord and coord.x and coord.y then
+            clicarCoordenada(coord.x, coord.y)
+            task.wait(CONFIG.IntervaloCliqueVender)
+        end
     end
 
     if coordenadaFechar then
@@ -1599,13 +1629,24 @@ local function executarVendaERetorno()
         task.wait(0.3)
     end
 
-	entrarNoCarro(carro, assento)
-	task.wait(0.05)
-	teleporteLivre(destinoRetornoLevantado, carro)
-	task.wait(CONFIG.EsperaCarregarMapa)
-	sairDoCarro()
-	task.wait(0.1)
+    local entrouNovamente = entrarNoCarro(carro, assento)
+    if not entrouNovamente then
+        warn("Venda executada, mas nao foi possivel reentrar no carro para retornar.")
+        voltarCameraSuperior()
+        return false
+    end
+
+    task.wait(0.05)
+    if not teleporteLivre(destinoRetornoLevantado, carro) then
+        warn("Venda executada, mas falhou o teleporte de retorno.")
+        voltarCameraSuperior()
+        return false
+    end
+    task.wait(CONFIG.EsperaCarregarMapa)
+    sairDoCarro()
+    task.wait(0.1)
     voltarCameraSuperior()
+    return true
 end
 
 local function miningLoop()
@@ -1708,17 +1749,23 @@ local function miningLoop()
                     if MineriosDesdeVenda >= ORES_POR_VENDA and State.Running and State.Mining then
                         State.Status = "9 minerios coletados; iniciando venda"
                         stopFlight()
-                        executarVendaERetorno()
-                        MineriosDesdeVenda = 0
-                        if State.Running and State.Mining then
-                            refreshCharacter()
-                            State.Status = "Venda concluida; pressionando 1 para equipar a picareta"
-                            if not activatePickaxe() then
-                                State.Status = "Nao foi possivel pressionar 1 apos a venda"
-                                task.wait(0.5)
-                            else
-                                State.Status = "Tecla 1 pressionada; retomando mineracao"
+                        local vendaOk = executarVendaERetorno()
+                        if vendaOk then
+                            MineriosDesdeVenda = 0
+                            if State.Running and State.Mining then
+                                refreshCharacter()
+                                State.Status = "Venda concluida; pressionando 1 para equipar a picareta"
+                                if not activatePickaxe() then
+                                    State.Status = "Nao foi possivel pressionar 1 apos a venda; tentando continuar"
+                                    task.wait(0.5)
+                                else
+                                    State.Status = "Tecla 1 pressionada; retomando mineracao"
+                                end
                             end
+                        else
+                            -- Preserva a contagem: a proxima tentativa ocorre sem desligar a mineracao.
+                            State.Status = "Falha na venda/retorno; mantendo os minerios contados para tentar novamente"
+                            task.wait(1.5)
                         end
                     end
                 else
