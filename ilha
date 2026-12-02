@@ -1191,14 +1191,14 @@ local CONFIG = {
 	TextoPromptAlvo = "vender minérios",
 	TituloMenuAlvo = "companhia de mineração",
 	CoordenadasCelular = {
-		{ x = 462, y = 500 }, -- 1o Vender (500)
-		{ x = 566, y = 504 }, -- 2o Vender (750)
-		{ x = 682, y = 502 }, -- 3o Vender (1K)
-		{ x = 790, y = 506 }, -- 4o Vender (6K)
-		{ x = 886, y = 506 }, -- 5o Vender (25K)
+		{ x = 314, y = 278 }, -- 1o Vender (500)
+		{ x = 386, y = 280 }, -- 2o Vender (750)
+		{ x = 459, y = 277 }, -- 3o Vender (1K)
+		{ x = 524, y = 278 }, -- 4o Vender (6K)
+		{ x = 590, y = 277 }, -- 5o Vender (25K)
 	},
-	CoordenadaFecharX = { x = 952, y = 256 },
-	IntervaloCliqueVender = 1.0, -- intervalo entre cliques em "Vender"
+	CoordenadaFecharX = { x = 639, y = 143 },
+	IntervaloCliqueVender = 1.0, -- 1 segundo entre cada opcao de venda
 	TempoExtraSegurar = 0.55, -- +0.5s (metade de 1s) extra segurando para abrir a venda
 	TempoMaximoSegurando = 2.2,
 	TempoEsperaMenu = 0.35,
@@ -1504,31 +1504,31 @@ end
 
 -- Toque/clique nas coordenadas da tela mobile.
 local function clicarCoordenada(x, y)
-    local mouseOk = pcall(function()
-        VirtualInputManager:SendMouseMoveEvent(x, y, game)
-    end)
-    task.wait(0.015)
-
-    local clickOk = pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-        task.wait(0.03)
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
-    end)
-
+    -- Envia somente um tipo de entrada por coordenada para evitar clique duplo.
     local touchOk = false
-    pcall(function()
-        if VirtualInputManager.SendTouchEvent then
+    if type(VirtualInputManager.SendTouchEvent) == "function" then
+        touchOk = pcall(function()
             VirtualInputManager:SendTouchEvent(1, Enum.UserInputState.Begin, x, y)
-            task.wait(0.03)
+            task.wait(0.06)
             VirtualInputManager:SendTouchEvent(1, Enum.UserInputState.End, x, y)
-            touchOk = true
-        end
-    end)
-
-    if not clickOk and not touchOk then
-        warn("[PRIME X MOBILE] Nao foi possivel enviar o toque/clique para a coordenada.")
-        return false
+        end)
     end
+
+    -- Se toque nao estiver disponivel, usa clique do mouse como alternativa.
+    if not touchOk then
+        local clickOk = pcall(function()
+            VirtualInputManager:SendMouseMoveEvent(x, y, game)
+            task.wait(0.03)
+            VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+            task.wait(0.06)
+            VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+        end)
+        if not clickOk then
+            warn("[PRIME X MOBILE] Falha ao clicar na coordenada: " .. tostring(x) .. ", " .. tostring(y))
+            return false
+        end
+    end
+
     return true
 end
 
@@ -1582,21 +1582,28 @@ local function executarVendaERetorno()
 	task.wait(0.05)
 
 	segurarAteAbrirMenuVenda(prompt, parteNpc)
-    task.wait(0.5)
+    -- Pequena margem para o painel de venda terminar de aparecer.
+    task.wait(0.8)
 
     local coordenadasVenda = CONFIG.CoordenadasCelular
     local coordenadaFechar = CONFIG.CoordenadaFecharX
 
-    -- Executa os cinco toques sem verificar a abertura do menu.
+    -- Clica uma vez em cada opcao, na ordem, aguardando 1 segundo entre elas.
     for i = 1, #coordenadasVenda do
         local coord = coordenadasVenda[i]
-        clicarCoordenada(coord.x, coord.y)
+        local clicou = clicarCoordenada(coord.x, coord.y)
+        if not clicou then
+            warn("[PRIME X MOBILE] A venda foi interrompida por falha no clique " .. tostring(i))
+            break
+        end
         task.wait(CONFIG.IntervaloCliqueVender)
     end
 
+    -- Fecha o menu somente depois de concluir a sequencia de vendas.
     if coordenadaFechar then
+        task.wait(0.25)
         clicarCoordenada(coordenadaFechar.x, coordenadaFechar.y)
-        task.wait(0.3)
+        task.wait(0.5)
     end
 
 	entrarNoCarro(carro, assento)
