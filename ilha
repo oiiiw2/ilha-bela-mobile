@@ -645,7 +645,7 @@ end
 
 local State = {
     Running = true, Mining = false, Speed = 16,
-    HoldTime = 16, OreCooldown = 20, LastOre = {},
+    HoldTime = 15, OreCooldown = 20, LastOre = {},
     Status = "Aguardando inicio", Flying = false, PointIndex = 1,
     VisiblePrompts = {}
 }
@@ -1095,8 +1095,7 @@ local function holdMiningPrompt(prompt)
         prompt:InputHoldBegin()
         began = true
 
-        -- Garante pelo menos 16 segundos reais de retenção.
-        -- Se o próprio prompt exigir mais tempo, respeita o HoldDuration dele.
+        -- Segura por 15 segundos; respeita um HoldDuration maior caso o jogo exija.
         local required = math.max(State.HoldTime, tonumber(prompt.HoldDuration) or 0)
         local started = os.clock()
         local lastStatusUpdate = 0
@@ -1390,21 +1389,19 @@ local function entrarNoCarro(carro, assento)
 end
 
 local function sairDoCarro()
-    local character, hrp, humanoid = obterPersonagem()
-    if not character or not hrp or not humanoid then return false end
-    humanoid.Sit = false
-    if humanoid.SeatPart then
-        pcall(function() humanoid.SeatPart.Occupant = nil end)
-    end
-    task.wait(0.03)
-    character:PivotTo(hrp.CFrame * CFrame.new(0, 2.5, -3.5))
-    local inicio = os.clock()
-    while os.clock() - inicio < 2 do
-        character, hrp, humanoid = obterPersonagem()
-        if humanoid and humanoid.SeatPart == nil then return true end
-        task.wait(0.05)
-    end
-    return humanoid ~= nil and humanoid.SeatPart == nil
+	local character, hrp, humanoid = obterPersonagem()
+	if not character or not hrp or not humanoid then
+		return
+	end
+
+	humanoid.Sit = false
+	if humanoid.SeatPart then
+		pcall(function()
+			humanoid.SeatPart.Occupant = nil
+		end)
+	end
+	task.wait(0.03)
+	character:PivotTo(hrp.CFrame * CFrame.new(0, 2.5, -3.5))
 end
 
 local function teleporteLivre(cfDestino, carro)
@@ -1470,195 +1467,182 @@ local function voarDevagarAteNpc(parteNpc)
 	return true
 end
 
-local function guiEstaVisivelNaTela(guiObj)
-    if not guiObj or not guiObj.Parent then return false end
-    local atual = guiObj
-    while atual and atual ~= game do
-        if atual:IsA("ScreenGui") then return atual.Enabled end
-        if atual:IsA("GuiObject") and not atual.Visible then return false end
-        atual = atual.Parent
-    end
-    return true
-end
-
-local function menuVendaEstaAberto()
-    local playerGui = player:FindFirstChild("PlayerGui")
-    if not playerGui then return false end
-    for _, gui in ipairs(playerGui:GetDescendants()) do
-        if guiEstaVisivelNaTela(gui) and (gui:IsA("TextLabel") or gui:IsA("TextButton")) then
-            local txt = string.lower(gui.Text or "")
-            if string.find(txt, CONFIG.TituloMenuAlvo, 1, true) or txt == "vender" then
-                return true
-            end
-        end
-    end
-    return false
-end
-
+-- Interage com o vendedor pelo tempo configurado, sem conferir se o menu abriu.
 local function segurarAteAbrirMenuVenda(prompt, parteNpc)
-    local inicio = os.clock()
     local holdDuracao = (prompt and prompt.HoldDuration and prompt.HoldDuration > 0) and prompt.HoldDuration or 0.6
-    local tempoMinimoHold = holdDuracao + CONFIG.TempoExtraSegurar
+    local tempoSegurar = holdDuracao + CONFIG.TempoExtraSegurar
     local teclaAlvo = (prompt and prompt.KeyboardKeyCode and prompt.KeyboardKeyCode ~= Enum.KeyCode.Unknown)
         and prompt.KeyboardKeyCode or Enum.KeyCode.E
+
     local cam = workspace.CurrentCamera
     local posTela = cam and Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5) or Vector2.new(500, 300)
+    local inicio = os.clock()
 
-    local function pressionarContinuo()
+    while (os.clock() - inicio) < tempoSegurar do
         local _, hrp = obterPersonagem()
         if hrp and parteNpc and parteNpc.Parent then
             hrp.CFrame = CFrame.lookAt(hrp.Position, parteNpc.Position)
         end
+
         if prompt and prompt.Parent and prompt.Enabled then
             pcall(function() prompt:InputHoldBegin() end)
         end
         pcall(function() VirtualInputManager:SendKeyEvent(true, teclaAlvo, false, game) end)
         pcall(function() VirtualInputManager:SendMouseButtonEvent(posTela.X, posTela.Y, 0, true, game, 0) end)
-    end
-
-    local function soltarTudo()
-        pcall(function() VirtualInputManager:SendMouseButtonEvent(posTela.X, posTela.Y, 0, false, game, 0) end)
-        pcall(function() VirtualInputManager:SendKeyEvent(false, teclaAlvo, false, game) end)
-        if prompt and prompt.Parent then pcall(function() prompt:InputHoldEnd() end) end
-    end
-
-    local abriu = false
-    while os.clock() - inicio < CONFIG.TempoMaximoSegurando do
-        pressionarContinuo()
-        if os.clock() - inicio >= tempoMinimoHold and menuVendaEstaAberto() then
-            abriu = true
-            break
-        end
         task.wait(0.06)
     end
-    soltarTudo()
-    if not abriu then
-        local esperaExtra = os.clock()
-        while os.clock() - esperaExtra < CONFIG.TempoEsperaMenu do
-            if menuVendaEstaAberto() then abriu = true; break end
-            task.wait(0.06)
-        end
+
+    pcall(function() VirtualInputManager:SendMouseButtonEvent(posTela.X, posTela.Y, 0, false, game, 0) end)
+    pcall(function() VirtualInputManager:SendKeyEvent(false, teclaAlvo, false, game) end)
+    if prompt and prompt.Parent then
+        pcall(function() prompt:InputHoldEnd() end)
     end
-    return abriu
+
+    return true
 end
 
+-- Toque/clique nas coordenadas da tela mobile.
 local function clicarCoordenada(x, y)
-    pcall(function() VirtualInputManager:SendMouseMoveEvent(x, y, game) end)
+    local mouseOk = pcall(function()
+        VirtualInputManager:SendMouseMoveEvent(x, y, game)
+    end)
     task.wait(0.015)
-    pcall(function()
+
+    local clickOk = pcall(function()
         VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
         task.wait(0.03)
         VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
     end)
+
+    local touchOk = false
     pcall(function()
         if VirtualInputManager.SendTouchEvent then
             VirtualInputManager:SendTouchEvent(1, Enum.UserInputState.Begin, x, y)
             task.wait(0.03)
             VirtualInputManager:SendTouchEvent(1, Enum.UserInputState.End, x, y)
+            touchOk = true
         end
     end)
+
+    if not clickOk and not touchOk then
+        warn("[PRIME X MOBILE] Nao foi possivel enviar o toque/clique para a coordenada.")
+        return false
+    end
+    return true
 end
 
 local function executarVendaERetorno()
+    -- Suspende a camera superior durante todo o trajeto e a venda.
     pararCameraMineracao(true)
-    local character, hrp = obterPersonagem()
-    if not character or not hrp then
-        warn("Personagem ou HumanoidRootPart não encontrado.")
+	local character, hrp = obterPersonagem()
+	if not character or not hrp then
+		warn("Personagem ou HumanoidRootPart não encontrado.")
         voltarCameraSuperior()
-        return false
-    end
+		return false
+	end
 
-    local offsetAltura = Vector3.new(0, CONFIG.AlturaLevantadaTp, 0)
-    local destinoVendaLevantado = CFrame.new(CONFIG.PosicaoVenda + offsetAltura)
-    local destinoRetornoLevantado = CFrame.new(CONFIG.PosicaoRetorno + offsetAltura)
+	local offsetAltura = Vector3.new(0, CONFIG.AlturaLevantadaTp, 0)
+	local destinoVendaLevantado = CFrame.new(CONFIG.PosicaoVenda + offsetAltura)
+	local destinoRetornoLevantado = CFrame.new(CONFIG.PosicaoRetorno + offsetAltura)
 
-    local carro, assento = encontrarMeuCarroPerto()
-    if not carro or not assento then
-        warn("Seu carro não foi encontrado no raio de " .. CONFIG.RaioDetectarCarro .. " studs.")
+	local carro, assento = encontrarMeuCarroPerto()
+	if not carro or not assento then
+		warn("Seu carro não foi encontrado no raio de " .. CONFIG.RaioDetectarCarro .. " studs.")
         voltarCameraSuperior()
-        return false
-    end
+		return false
+	end
 
-    if not entrarNoCarro(carro, assento) then
-        warn("Não foi possível sentar no seu carro.")
+	if not entrarNoCarro(carro, assento) then
+		warn("Não foi possível sentar no seu carro.")
         voltarCameraSuperior()
-        return false
-    end
+		return false
+	end
 
-    teleporteLivre(destinoVendaLevantado, carro)
-    task.wait(CONFIG.EsperaCarregarMapa)
+	teleporteLivre(destinoVendaLevantado, carro)
+	task.wait(CONFIG.EsperaCarregarMapa)
 
-    if not sairDoCarro() then
-        warn("Não foi possível sair do carro no destino de venda.")
+	sairDoCarro()
+	task.wait(0.1)
+
+	local prompt, parteNpc = encontrarPromptNpcVenda()
+	if not prompt or not parteNpc then
+		warn("ProximityPrompt de 'Vender Minérios' não encontrado após sair do carro.")
+		entrarNoCarro(carro, assento)
+		task.wait(0.05)
+		teleporteLivre(destinoRetornoLevantado, carro)
+		task.wait(CONFIG.EsperaCarregarMapa)
+		sairDoCarro()
+		task.wait(0.1)
         voltarCameraSuperior()
-        return false
-    end
-    task.wait(0.1)
+		return false
+	end
 
-    local prompt, parteNpc = encontrarPromptNpcVenda()
-    if not prompt or not parteNpc then
-        warn("ProximityPrompt de venda não encontrado.")
-        voltarCameraSuperior()
-        return false
-    end
+	voarDevagarAteNpc(parteNpc)
+	task.wait(0.05)
 
-    if not voarDevagarAteNpc(parteNpc) then
-        warn("Falha ao chegar ao vendedor.")
-        voltarCameraSuperior()
-        return false
-    end
-    task.wait(0.05)
+	segurarAteAbrirMenuVenda(prompt, parteNpc)
+    task.wait(0.5)
 
-    local menuAbriu = segurarAteAbrirMenuVenda(prompt, parteNpc)
-    if not menuAbriu then
-        warn("Menu de venda não abriu; cancelando retorno para não perder a venda.")
-        voltarCameraSuperior()
-        return false
-    end
-    task.wait(0.08)
+    local coordenadasVenda = CONFIG.CoordenadasCelular
+    local coordenadaFechar = CONFIG.CoordenadaFecharX
 
-    for i = 1, #CONFIG.CoordenadasCelular do
-        local coord = CONFIG.CoordenadasCelular[i]
-        print("Clicando em Vender " .. i .. " (" .. coord.x .. ", " .. coord.y .. ")")
+    -- Executa os cinco toques sem verificar a abertura do menu.
+    for i = 1, #coordenadasVenda do
+        local coord = coordenadasVenda[i]
         clicarCoordenada(coord.x, coord.y)
-        if i < #CONFIG.CoordenadasCelular then task.wait(CONFIG.IntervaloCliqueVender) end
+        task.wait(CONFIG.IntervaloCliqueVender)
     end
 
-    task.wait(CONFIG.IntervaloCliqueVender)
-    if CONFIG.CoordenadaFecharX then
-        clicarCoordenada(CONFIG.CoordenadaFecharX.x, CONFIG.CoordenadaFecharX.y)
-        task.wait(0.08)
+    if coordenadaFechar then
+        clicarCoordenada(coordenadaFechar.x, coordenadaFechar.y)
+        task.wait(0.3)
     end
 
-    if not entrarNoCarro(carro, assento) then
-        warn("Venda realizada, mas não foi possível reentrar no carro.")
-        voltarCameraSuperior()
-        return false
-    end
-    task.wait(0.05)
-
-    if not teleporteLivre(destinoRetornoLevantado, carro) then
-        warn("Falha ao retornar com o carro.")
-        voltarCameraSuperior()
-        return false
-    end
-    task.wait(CONFIG.EsperaCarregarMapa)
-
-    if not sairDoCarro() then
-        warn("Chegou à mineradora, mas não conseguiu sair do carro.")
-        voltarCameraSuperior()
-        return false
-    end
-    task.wait(0.1)
+	entrarNoCarro(carro, assento)
+	task.wait(0.05)
+	teleporteLivre(destinoRetornoLevantado, carro)
+	task.wait(CONFIG.EsperaCarregarMapa)
+	sairDoCarro()
+	task.wait(0.1)
     voltarCameraSuperior()
     return true
 end
 
+local MiningLoopRunning = false
 local function miningLoop()
+    if MiningLoopRunning then return end
+    MiningLoopRunning = true
+    local loopOk, loopError = pcall(function()
     iniciarCameraSuperior()
     -- Ao ativar, exige que a picareta ja esteja na mao.
     -- Depois de cada venda, pressiona 1; nao procura nem pega ferramenta.
     while State.Running and State.Mining do
+        if MineriosDesdeVenda >= ORES_POR_VENDA then
+            State.Status = "9 minerios coletados; iniciando venda"
+            stopFlight()
+            local vendaExecutada, vendaConcluida = pcall(executarVendaERetorno)
+            if vendaExecutada and vendaConcluida then
+                MineriosDesdeVenda = 0
+                if State.Running and State.Mining then
+                    refreshCharacter()
+                    State.Status = "Venda concluida; pressionando 1 para equipar a picareta"
+                    if not activatePickaxe() then
+                        State.Status = "Venda concluida; nao foi possivel pressionar 1"
+                        task.wait(1)
+                    else
+                        State.Status = "Picareta selecionada; retomando mineracao"
+                    end
+                end
+            else
+                State.Status = "Venda nao concluida; mantendo 9/9 e tentando novamente"
+                if not vendaExecutada then
+                    warn("[PRIME X] Erro na rotina de venda: " .. tostring(vendaConcluida))
+                end
+                task.wait(3)
+            end
+        end
+
+        if MineriosDesdeVenda < ORES_POR_VENDA then
         for index, pointCFrame in ipairs(Points) do
             if not State.Running or not State.Mining then break end
             State.PointIndex = index
@@ -1742,7 +1726,7 @@ local function miningLoop()
 
             if ready and State.Running and State.Mining then
                 holdPosition(pointCFrame.Rotation)
-                State.Status = "Botao E apareceu; segurando por 16 segundos"
+                State.Status = "Botao E apareceu; segurando por 15 segundos"
                 local ok = holdMiningPrompt(prompt)
                 if ok then
                     local stones = MineFolder and MineFolder:FindFirstChild("Pedras")
@@ -1750,30 +1734,12 @@ local function miningLoop()
                     State.LastOre[key] = os.clock()
                     MineriosDesdeVenda += 1
                     State.Status = "Minerio concluido (" .. MineriosDesdeVenda .. "/" .. ORES_POR_VENDA .. "); cooldown de 20s"
-
-                    if MineriosDesdeVenda >= ORES_POR_VENDA and State.Running and State.Mining then
-                        State.Status = "9 minerios coletados; iniciando venda"
-                        stopFlight()
-                        local vendaRetornou = executarVendaERetorno()
-                        if not vendaRetornou then
-                            State.Status = "Venda/retorno falhou; mineracao pausada para evitar repetir a venda"
-                            State.Mining = false
-                            break
-                        end
-                        MineriosDesdeVenda = 0
-                        if State.Running and State.Mining then
-                            refreshCharacter()
-                            State.Status = "Venda concluida; pressionando 1 para equipar a picareta"
-                            if not activatePickaxe() then
-                                State.Status = "Nao foi possivel pressionar 1 apos a venda"
-                                task.wait(0.5)
-                            else
-                                State.Status = "Tecla 1 pressionada; retomando mineracao"
-                            end
-                        end
+                    if MineriosDesdeVenda >= ORES_POR_VENDA then
+                        State.Status = "9/9 concluidos; preparando venda"
+                        break
                     end
                 else
-                    State.Status = "Retencao interrompida antes de completar 16 segundos; minerio nao contado"
+                    State.Status = "Retencao interrompida antes de completar 15 segundos; minerio nao contado"
                     task.wait(0.5)
                 end
             else
@@ -1783,12 +1749,25 @@ local function miningLoop()
             holdPosition(pointCFrame.Rotation)
             task.wait(0.4)
         end
+        end -- MineriosDesdeVenda < ORES_POR_VENDA
     end
     stopFlight()
     pararCameraMineracao(true)
     SavedCameraType, SavedCameraSubject = nil, nil
     SavedMinZoom, SavedMaxZoom = nil, nil
     State.Status = "Mineracao desligada"
+    end)
+
+    if not loopOk then
+        warn("[PRIME X] Auto Minerador interrompido por erro: " .. tostring(loopError))
+        State.Mining = false
+        State.Status = "Erro corrigido/contido; ative novamente"
+        stopFlight()
+        pararCameraMineracao(true)
+        SavedCameraType, SavedCameraSubject = nil, nil
+        SavedMinZoom, SavedMaxZoom = nil, nil
+    end
+    MiningLoopRunning = false
 end
 
 
@@ -1812,12 +1791,34 @@ Instance.new("UICorner", SpeedBox).CornerRadius = UDim.new(0, 6)
 local MinerStart = makeButton(MinerBody, "▶ ATIVAR AUTO MINERADOR", 12, 120, 0.96, 36, GREEN)
 local MinerActivity = makeLabel(MinerBody, "Atividade: Aguardando inicio", 161, 38, 10)
 
+local MinerCounter = Instance.new("TextLabel")
+MinerCounter.Name = "PRIMEXMinerCounter"
+MinerCounter.Size = UDim2.fromOffset(132, 42)
+MinerCounter.Position = UDim2.new(0.5, -66, 1, -22)
+MinerCounter.AnchorPoint = Vector2.new(0, 1)
+MinerCounter.BackgroundColor3 = DARK
+MinerCounter.BackgroundTransparency = 0.08
+MinerCounter.BorderSizePixel = 0
+MinerCounter.Text = "MINERIOS  0/9"
+MinerCounter.TextColor3 = WHITE
+MinerCounter.TextSize = 14
+MinerCounter.Font = Enum.Font.GothamBlack
+MinerCounter.Visible = false
+MinerCounter.ZIndex = 30
+MinerCounter.Parent = Gui
+Instance.new("UICorner", MinerCounter).CornerRadius = UDim.new(0, 9)
+local MinerCounterStroke = Instance.new("UIStroke", MinerCounter)
+MinerCounterStroke.Color = RED
+MinerCounterStroke.Thickness = 1.5
+
 local function atualizarMineradorUI()
     local ativo = State.Mining
     MinerStart.Text = ativo and "■ DESATIVAR AUTO MINERADOR" or "▶ ATIVAR AUTO MINERADOR"
     MinerStart.BackgroundColor3 = ativo and RED or GREEN
     MinerStatus.Text = (ativo and "Status: ATIVO | " or "Status: INATIVO | ") .. tostring(State.Status)
     MinerActivity.Text = "Minerios para venda: " .. tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
+    MinerCounter.Text = "MINERIOS  " .. tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
+    MinerCounter.Visible = State.Mining
 end
 
 MinerStart.MouseButton1Click:Connect(function()
@@ -1840,6 +1841,7 @@ MinerStart.MouseButton1Click:Connect(function()
         SavedCameraType, SavedCameraSubject = nil, nil
         SavedMinZoom, SavedMaxZoom = nil, nil
         State.Status = "Mineracao desligada"
+        MinerCounter.Visible = false
     end
     atualizarMineradorUI()
 end)
