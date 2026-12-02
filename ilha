@@ -1095,7 +1095,8 @@ local function holdMiningPrompt(prompt)
         prompt:InputHoldBegin()
         began = true
 
-        -- Segura por 15 segundos; respeita um HoldDuration maior caso o jogo exija.
+        -- Garante pelo menos 15 segundos reais de retenção.
+        -- Se o próprio prompt exigir mais tempo, respeita o HoldDuration dele.
         local required = math.max(State.HoldTime, tonumber(prompt.HoldDuration) or 0)
         local started = os.clock()
         local lastStatusUpdate = 0
@@ -1134,7 +1135,7 @@ local function holdMiningPrompt(prompt)
         return false
     end
 
-    -- Não contar como minério coletado se a retenção foi interrompida antes de 16s.
+    -- Não contar como minério coletado se a retenção foi interrompida antes de 15s.
     return began and completedFullHold and State.Running and State.Mining
 end
 
@@ -1538,7 +1539,7 @@ local function executarVendaERetorno()
 	if not character or not hrp then
 		warn("Personagem ou HumanoidRootPart não encontrado.")
         voltarCameraSuperior()
-		return false
+		return
 	end
 
 	local offsetAltura = Vector3.new(0, CONFIG.AlturaLevantadaTp, 0)
@@ -1549,13 +1550,13 @@ local function executarVendaERetorno()
 	if not carro or not assento then
 		warn("Seu carro não foi encontrado no raio de " .. CONFIG.RaioDetectarCarro .. " studs.")
         voltarCameraSuperior()
-		return false
+		return
 	end
 
 	if not entrarNoCarro(carro, assento) then
 		warn("Não foi possível sentar no seu carro.")
         voltarCameraSuperior()
-		return false
+		return
 	end
 
 	teleporteLivre(destinoVendaLevantado, carro)
@@ -1574,7 +1575,7 @@ local function executarVendaERetorno()
 		sairDoCarro()
 		task.wait(0.1)
         voltarCameraSuperior()
-		return false
+		return
 	end
 
 	voarDevagarAteNpc(parteNpc)
@@ -1595,7 +1596,7 @@ local function executarVendaERetorno()
 
     if coordenadaFechar then
         clicarCoordenada(coordenadaFechar.x, coordenadaFechar.y)
-        task.wait(0.3)
+        task.wait(0.08)
     end
 
 	entrarNoCarro(carro, assento)
@@ -1605,44 +1606,13 @@ local function executarVendaERetorno()
 	sairDoCarro()
 	task.wait(0.1)
     voltarCameraSuperior()
-    return true
 end
 
-local MiningLoopRunning = false
 local function miningLoop()
-    if MiningLoopRunning then return end
-    MiningLoopRunning = true
-    local loopOk, loopError = pcall(function()
     iniciarCameraSuperior()
     -- Ao ativar, exige que a picareta ja esteja na mao.
     -- Depois de cada venda, pressiona 1; nao procura nem pega ferramenta.
     while State.Running and State.Mining do
-        if MineriosDesdeVenda >= ORES_POR_VENDA then
-            State.Status = "9 minerios coletados; iniciando venda"
-            stopFlight()
-            local vendaExecutada, vendaConcluida = pcall(executarVendaERetorno)
-            if vendaExecutada and vendaConcluida then
-                MineriosDesdeVenda = 0
-                if State.Running and State.Mining then
-                    refreshCharacter()
-                    State.Status = "Venda concluida; pressionando 1 para equipar a picareta"
-                    if not activatePickaxe() then
-                        State.Status = "Venda concluida; nao foi possivel pressionar 1"
-                        task.wait(1)
-                    else
-                        State.Status = "Picareta selecionada; retomando mineracao"
-                    end
-                end
-            else
-                State.Status = "Venda nao concluida; mantendo 9/9 e tentando novamente"
-                if not vendaExecutada then
-                    warn("[PRIME X] Erro na rotina de venda: " .. tostring(vendaConcluida))
-                end
-                task.wait(3)
-            end
-        end
-
-        if MineriosDesdeVenda < ORES_POR_VENDA then
         for index, pointCFrame in ipairs(Points) do
             if not State.Running or not State.Mining then break end
             State.PointIndex = index
@@ -1734,9 +1704,22 @@ local function miningLoop()
                     State.LastOre[key] = os.clock()
                     MineriosDesdeVenda += 1
                     State.Status = "Minerio concluido (" .. MineriosDesdeVenda .. "/" .. ORES_POR_VENDA .. "); cooldown de 20s"
-                    if MineriosDesdeVenda >= ORES_POR_VENDA then
-                        State.Status = "9/9 concluidos; preparando venda"
-                        break
+
+                    if MineriosDesdeVenda >= ORES_POR_VENDA and State.Running and State.Mining then
+                        State.Status = "9 minerios coletados; iniciando venda"
+                        stopFlight()
+                        executarVendaERetorno()
+                        MineriosDesdeVenda = 0
+                        if State.Running and State.Mining then
+                            refreshCharacter()
+                            State.Status = "Venda concluida; pressionando 1 para equipar a picareta"
+                            if not activatePickaxe() then
+                                State.Status = "Nao foi possivel pressionar 1 apos a venda"
+                                task.wait(0.5)
+                            else
+                                State.Status = "Tecla 1 pressionada; retomando mineracao"
+                            end
+                        end
                     end
                 else
                     State.Status = "Retencao interrompida antes de completar 15 segundos; minerio nao contado"
@@ -1749,25 +1732,12 @@ local function miningLoop()
             holdPosition(pointCFrame.Rotation)
             task.wait(0.4)
         end
-        end -- MineriosDesdeVenda < ORES_POR_VENDA
     end
     stopFlight()
     pararCameraMineracao(true)
     SavedCameraType, SavedCameraSubject = nil, nil
     SavedMinZoom, SavedMaxZoom = nil, nil
     State.Status = "Mineracao desligada"
-    end)
-
-    if not loopOk then
-        warn("[PRIME X] Auto Minerador interrompido por erro: " .. tostring(loopError))
-        State.Mining = false
-        State.Status = "Erro corrigido/contido; ative novamente"
-        stopFlight()
-        pararCameraMineracao(true)
-        SavedCameraType, SavedCameraSubject = nil, nil
-        SavedMinZoom, SavedMaxZoom = nil, nil
-    end
-    MiningLoopRunning = false
 end
 
 
@@ -1789,22 +1759,20 @@ SpeedBox.Parent = MinerBody
 Instance.new("UICorner", SpeedBox).CornerRadius = UDim.new(0, 6)
 
 local MinerStart = makeButton(MinerBody, "▶ ATIVAR AUTO MINERADOR", 12, 120, 0.96, 36, GREEN)
-local MinerActivity = makeLabel(MinerBody, "Atividade: Aguardando inicio", 161, 38, 10)
-
+-- Contador independente do painel: permanece visivel durante a mineracao e a venda.
 local MinerCounter = Instance.new("TextLabel")
 MinerCounter.Name = "PRIMEXMinerCounter"
-MinerCounter.Size = UDim2.fromOffset(132, 42)
-MinerCounter.Position = UDim2.new(0.5, -66, 1, -22)
-MinerCounter.AnchorPoint = Vector2.new(0, 1)
-MinerCounter.BackgroundColor3 = DARK
+MinerCounter.Size = UDim2.fromOffset(112, 36)
+MinerCounter.Position = UDim2.new(0.5, 0, 0, 14)
+MinerCounter.AnchorPoint = Vector2.new(0.5, 0)
+MinerCounter.BackgroundColor3 = Color3.fromRGB(12, 12, 17)
 MinerCounter.BackgroundTransparency = 0.08
 MinerCounter.BorderSizePixel = 0
-MinerCounter.Text = "MINERIOS  0/9"
+MinerCounter.Text = "0/" .. tostring(ORES_POR_VENDA)
 MinerCounter.TextColor3 = WHITE
-MinerCounter.TextSize = 14
+MinerCounter.TextSize = 17
 MinerCounter.Font = Enum.Font.GothamBlack
-MinerCounter.Visible = false
-MinerCounter.ZIndex = 30
+MinerCounter.ZIndex = 15
 MinerCounter.Parent = Gui
 Instance.new("UICorner", MinerCounter).CornerRadius = UDim.new(0, 9)
 local MinerCounterStroke = Instance.new("UIStroke", MinerCounter)
@@ -1816,9 +1784,7 @@ local function atualizarMineradorUI()
     MinerStart.Text = ativo and "■ DESATIVAR AUTO MINERADOR" or "▶ ATIVAR AUTO MINERADOR"
     MinerStart.BackgroundColor3 = ativo and RED or GREEN
     MinerStatus.Text = (ativo and "Status: ATIVO | " or "Status: INATIVO | ") .. tostring(State.Status)
-    MinerActivity.Text = "Minerios para venda: " .. tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
-    MinerCounter.Text = "MINERIOS  " .. tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
-    MinerCounter.Visible = State.Mining
+    MinerCounter.Text = tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
 end
 
 MinerStart.MouseButton1Click:Connect(function()
@@ -1841,7 +1807,6 @@ MinerStart.MouseButton1Click:Connect(function()
         SavedCameraType, SavedCameraSubject = nil, nil
         SavedMinZoom, SavedMaxZoom = nil, nil
         State.Status = "Mineracao desligada"
-        MinerCounter.Visible = false
     end
     atualizarMineradorUI()
 end)
