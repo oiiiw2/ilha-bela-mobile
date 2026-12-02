@@ -645,7 +645,7 @@ end
 
 local State = {
     Running = true, Mining = false, Speed = 16,
-    HoldTime = 15, OreCooldown = 20, LastOre = {},
+    HoldTime = 16, OreCooldown = 20, LastOre = {},
     Status = "Aguardando inicio", Flying = false, PointIndex = 1,
     VisiblePrompts = {}
 }
@@ -1095,7 +1095,7 @@ local function holdMiningPrompt(prompt)
         prompt:InputHoldBegin()
         began = true
 
-        -- Garante pelo menos 15 segundos reais de retenção.
+        -- Garante pelo menos 16 segundos reais de retenção.
         -- Se o próprio prompt exigir mais tempo, respeita o HoldDuration dele.
         local required = math.max(State.HoldTime, tonumber(prompt.HoldDuration) or 0)
         local started = os.clock()
@@ -1135,7 +1135,7 @@ local function holdMiningPrompt(prompt)
         return false
     end
 
-    -- Não contar como minério coletado se a retenção foi interrompida antes de 15s.
+    -- Não contar como minério coletado se a retenção foi interrompida antes de 16s.
     return began and completedFullHold and State.Running and State.Mining
 end
 
@@ -1191,13 +1191,13 @@ local CONFIG = {
 	TextoPromptAlvo = "vender minérios",
 	TituloMenuAlvo = "companhia de mineração",
 	CoordenadasCelular = {
-		{ x = 314, y = 278 }, -- 1o Vender (500)
-		{ x = 386, y = 280 }, -- 2o Vender (750)
-		{ x = 459, y = 277 }, -- 3o Vender (1K)
-		{ x = 524, y = 278 }, -- 4o Vender (6K)
-		{ x = 590, y = 277 }, -- 5o Vender (25K)
+		{ x = 462, y = 500 }, -- 1o Vender (500)
+		{ x = 566, y = 504 }, -- 2o Vender (750)
+		{ x = 682, y = 502 }, -- 3o Vender (1K)
+		{ x = 790, y = 506 }, -- 4o Vender (6K)
+		{ x = 886, y = 506 }, -- 5o Vender (25K)
 	},
-	CoordenadaFecharX = { x = 639, y = 143 },
+	CoordenadaFecharX = { x = 952, y = 256 },
 	IntervaloCliqueVender = 1.0, -- intervalo entre cliques em "Vender"
 	TempoExtraSegurar = 0.55, -- +0.5s (metade de 1s) extra segurando para abrir a venda
 	TempoMaximoSegurando = 2.2,
@@ -1596,7 +1596,7 @@ local function executarVendaERetorno()
 
     if coordenadaFechar then
         clicarCoordenada(coordenadaFechar.x, coordenadaFechar.y)
-        task.wait(0.08)
+        task.wait(0.3)
     end
 
 	entrarNoCarro(carro, assento)
@@ -1696,7 +1696,7 @@ local function miningLoop()
 
             if ready and State.Running and State.Mining then
                 holdPosition(pointCFrame.Rotation)
-                State.Status = "Botao E apareceu; segurando por 15 segundos"
+                State.Status = "Botao E apareceu; segurando por 16 segundos"
                 local ok = holdMiningPrompt(prompt)
                 if ok then
                     local stones = MineFolder and MineFolder:FindFirstChild("Pedras")
@@ -1722,7 +1722,7 @@ local function miningLoop()
                         end
                     end
                 else
-                    State.Status = "Retencao interrompida antes de completar 15 segundos; minerio nao contado"
+                    State.Status = "Retencao interrompida antes de completar 16 segundos; minerio nao contado"
                     task.wait(0.5)
                 end
             else
@@ -1759,32 +1759,14 @@ SpeedBox.Parent = MinerBody
 Instance.new("UICorner", SpeedBox).CornerRadius = UDim.new(0, 6)
 
 local MinerStart = makeButton(MinerBody, "▶ ATIVAR AUTO MINERADOR", 12, 120, 0.96, 36, GREEN)
--- Contador independente do painel: permanece visivel durante a mineracao e a venda.
-local MinerCounter = Instance.new("TextLabel")
-MinerCounter.Name = "PRIMEXMinerCounter"
-MinerCounter.Size = UDim2.fromOffset(112, 36)
-MinerCounter.Position = UDim2.new(0.5, 0, 0, 14)
-MinerCounter.AnchorPoint = Vector2.new(0.5, 0)
-MinerCounter.BackgroundColor3 = Color3.fromRGB(12, 12, 17)
-MinerCounter.BackgroundTransparency = 0.08
-MinerCounter.BorderSizePixel = 0
-MinerCounter.Text = "0/" .. tostring(ORES_POR_VENDA)
-MinerCounter.TextColor3 = WHITE
-MinerCounter.TextSize = 17
-MinerCounter.Font = Enum.Font.GothamBlack
-MinerCounter.ZIndex = 15
-MinerCounter.Parent = Gui
-Instance.new("UICorner", MinerCounter).CornerRadius = UDim.new(0, 9)
-local MinerCounterStroke = Instance.new("UIStroke", MinerCounter)
-MinerCounterStroke.Color = RED
-MinerCounterStroke.Thickness = 1.5
+local MinerActivity = makeLabel(MinerBody, "Atividade: Aguardando inicio", 161, 38, 10)
 
 local function atualizarMineradorUI()
     local ativo = State.Mining
     MinerStart.Text = ativo and "■ DESATIVAR AUTO MINERADOR" or "▶ ATIVAR AUTO MINERADOR"
     MinerStart.BackgroundColor3 = ativo and RED or GREEN
     MinerStatus.Text = (ativo and "Status: ATIVO | " or "Status: INATIVO | ") .. tostring(State.Status)
-    MinerCounter.Text = tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
+    MinerActivity.Text = "Minerios para venda: " .. tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
 end
 
 MinerStart.MouseButton1Click:Connect(function()
