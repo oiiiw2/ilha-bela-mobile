@@ -1191,13 +1191,13 @@ local CONFIG = {
 	TextoPromptAlvo = "vender minérios",
 	TituloMenuAlvo = "companhia de mineração",
 	CoordenadasCelular = {
-		{ x = 320, y = 234 }, -- 1o Vender (500)
-		{ x = 395, y = 232 }, -- 2o Vender (750)
-		{ x = 470, y = 247 }, -- 3o Vender (1K)
-		{ x = 545, y = 241 }, -- 4o Vender (6K)
-		{ x = 593, y = 238 }, -- 5o Vender (25K)
+		{ x = 314, y = 278 }, -- 1o Vender (500)
+		{ x = 386, y = 280 }, -- 2o Vender (750)
+		{ x = 459, y = 277 }, -- 3o Vender (1K)
+		{ x = 524, y = 278 }, -- 4o Vender (6K)
+		{ x = 590, y = 277 }, -- 5o Vender (25K)
 	},
-	CoordenadaFecharX = { x = 651, y = 105 },
+	CoordenadaFecharX = { x = 639, y = 143 },
 	IntervaloCliqueVender = 1.0, -- intervalo entre cliques em "Vender"
 	TempoExtraSegurar = 0.55, -- +0.5s (metade de 1s) extra segurando para abrir a venda
 	TempoMaximoSegurando = 2.2,
