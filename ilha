@@ -635,7 +635,6 @@ end)
     - Status integrado ao painel principal, com indicador verde quando ativo
 ]]
 
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 
 if env.XLZMinerador then
@@ -646,21 +645,12 @@ end
 local State = {
     Running = true, Mining = false, Speed = 16,
     HoldTime = 16, OreCooldown = 20, LastOre = {},
-    Status = "Aguardando inicio", Flying = false, PointIndex = 1,
-    VisiblePrompts = {}
+    Status = "Aguardando inicio", Flying = false, PointIndex = 1
 }
 env.XLZMinerador = State
 
 local ORES_POR_VENDA = 9
 local MineriosDesdeVenda = 0
-
--- Detecta o momento exato em que o prompt aparece na tela do jogador.
-ProximityPromptService.PromptShown:Connect(function(prompt)
-    State.VisiblePrompts[prompt] = true
-end)
-ProximityPromptService.PromptHidden:Connect(function(prompt)
-    State.VisiblePrompts[prompt] = nil
-end)
 
 -- Ponto A removido. Ordem fixa: antigos pontos 2 -> 3 -> 4 -> 5 -> repetir.
 -- A rotacao dos CFrames mantem o personagem reto e virado conforme cada local.
@@ -979,7 +969,7 @@ end
 
 -- Voo suave em linha direta. O controle permanece ativo ao chegar,
 -- mantendo o personagem estabilizado no ponto ate a proxima tarefa.
-local function walkTo(targetCFrame, stopWhenPrompt)
+local function walkTo(targetCFrame)
     if not State.Running or not State.Mining then return false end
     local hum, root = getHumanoidRoot()
     if not hum or hum.Health <= 0 or not root then return false end
@@ -998,13 +988,6 @@ local function walkTo(targetCFrame, stopWhenPrompt)
     State.Status = "Voando ate o ponto " .. tostring(State.PointIndex)
 
     while State.Running and State.Mining and hum.Health > 0 and os.clock() - started < maxTime do
-        -- Durante a aproximacao, interrompe o voo no instante em que o
-        -- ProximityPrompt alvo fica visivel na tela.
-        if stopWhenPrompt and State.VisiblePrompts[stopWhenPrompt] then
-            reached = true
-            break
-        end
-
         local delta = targetPosition - root.Position
         local distance = delta.Magnitude
         bg.CFrame = CFrame.new(root.Position) * targetRotation
@@ -1544,7 +1527,7 @@ local function executarVendaERetorno()
 	if not character or not hrp then
 		warn("Personagem ou HumanoidRootPart não encontrado.")
         voltarCameraSuperior()
-		return
+		return false
 	end
 
 	local offsetAltura = Vector3.new(0, CONFIG.AlturaLevantadaTp, 0)
@@ -1555,13 +1538,13 @@ local function executarVendaERetorno()
 	if not carro or not assento then
 		warn("Seu carro não foi encontrado no raio de " .. CONFIG.RaioDetectarCarro .. " studs.")
         voltarCameraSuperior()
-		return
+		return false
 	end
 
 	if not entrarNoCarro(carro, assento) then
 		warn("Não foi possível sentar no seu carro.")
         voltarCameraSuperior()
-		return
+		return false
 	end
 
 	teleporteLivre(destinoVendaLevantado, carro)
@@ -1580,7 +1563,7 @@ local function executarVendaERetorno()
 		sairDoCarro()
 		task.wait(0.1)
         voltarCameraSuperior()
-		return
+		return false
 	end
 
 	voarDevagarAteNpc(parteNpc)
@@ -1616,6 +1599,7 @@ local function executarVendaERetorno()
 	sairDoCarro()
 	task.wait(0.1)
     voltarCameraSuperior()
+    return menuIniciado
 end
 
 local function miningLoop()
@@ -1666,7 +1650,7 @@ local function miningLoop()
             local approachPosition = part.Position + away * safeDistance + Vector3.new(0, 1.5, 0)
             local approachCFrame = CFrame.new(approachPosition) * pointCFrame.Rotation
             State.Status = "Aproximando ate o botao Minerar aparecer"
-            if not walkTo(approachCFrame, prompt) then
+            if not walkTo(approachCFrame) then
                 State.Status = "Falha ao aproximar do minerio"
                 task.wait(0.5)
                 break
@@ -1680,19 +1664,18 @@ local function miningLoop()
                 if not part then break end
                 local distance = (root.Position - part.Position).Magnitude
                 local maxDistance = prompt.MaxActivationDistance or 6
-                -- PromptShown confirma que o botao E realmente apareceu na tela.
-                -- Assim que aparecer, para o voo na posicao atual e inicia a retencao.
-                if prompt.Enabled and State.VisiblePrompts[prompt] then
+                -- Inicia a retencao quando o prompt esta habilitado e o
+                -- personagem ja esta dentro do alcance real. Nao depende de
+                -- PromptShown nem de o botao aparecer visualmente na tela.
+                if prompt.Enabled and distance <= maxDistance then
                     ready = true
                     holdPosition(pointCFrame.Rotation)
                     break
                 end
 
-                -- Se ja esta no alcance, fica totalmente parado e espera o
-                -- evento visual do prompt. Nao continua se mexendo por cima da pedra.
                 if distance <= maxDistance then
                     holdPosition(pointCFrame.Rotation)
-                    State.Status = "No alcance; esperando o botao E aparecer"
+                    State.Status = "No alcance; preparando mineracao"
                     task.wait(0.05)
                 else
                     local dir = Vector3.new(root.Position.X - part.Position.X, 0, root.Position.Z - part.Position.Z)
@@ -1718,11 +1701,16 @@ local function miningLoop()
                     if MineriosDesdeVenda >= ORES_POR_VENDA and State.Running and State.Mining then
                         State.Status = "9 minerios coletados; iniciando venda"
                         stopFlight()
-                        executarVendaERetorno()
-                        MineriosDesdeVenda = 0
+                        local vendaConcluida = executarVendaERetorno()
+                        if vendaConcluida then
+                            MineriosDesdeVenda = 0
+                        else
+                            State.Status = "Venda nao concluida; contador mantido"
+                        end
                         if State.Running and State.Mining then
                             refreshCharacter()
-                            State.Status = "Venda concluida; pressionando 1 para equipar a picareta"
+                            State.Status = (vendaConcluida and "Venda concluida; pressionando 1 para equipar a picareta"
+                                or "Venda falhou; pressionando 1 para continuar")
                             if not activatePickaxe() then
                                 State.Status = "Nao foi possivel pressionar 1 apos a venda"
                                 task.wait(0.5)
