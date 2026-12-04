@@ -178,13 +178,27 @@ UIS.InputEnded:Connect(function(input)
     end
 end)
 
--- Minimizar recolhe o conteudo; clicar novamente restaura.
+-- Minimizar recolhe o painel inteiro para um pequeno botao flutuante.
+-- Clicar no botao restaura o painel completo.
 local minimizado = false
 MinButton.MouseButton1Click:Connect(function()
     minimizado = not minimizado
     Content.Visible = not minimizado
-    Frame.Size = minimizado and UDim2.fromOffset(310, 42) or UDim2.fromOffset(310, 220)
-    MinButton.Text = minimizado and "+" or "−"
+    DragArea.Visible = not minimizado
+
+    if minimizado then
+        Frame.Size = UDim2.fromOffset(42, 42)
+        TopBar.Size = UDim2.fromScale(1, 1)
+        MinButton.Size = UDim2.fromOffset(30, 30)
+        MinButton.Position = UDim2.fromOffset(6, 6)
+        MinButton.Text = "+"
+    else
+        Frame.Size = UDim2.fromOffset(310, 220)
+        TopBar.Size = UDim2.new(1, 0, 0, 42)
+        MinButton.Size = UDim2.fromOffset(30, 28)
+        MinButton.Position = UDim2.new(1, -38, 0, 7)
+        MinButton.Text = "−"
+    end
 end)
 
 
