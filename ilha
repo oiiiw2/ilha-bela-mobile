@@ -318,9 +318,10 @@ local function voltarCameraSuperior()
 end
 
 local stopFlight
+local OriginalCollisions = {}
 Player.CharacterAdded:Connect(function()
     if stopFlight then stopFlight() end
-    OriginalCollisions = {}
+    table.clear(OriginalCollisions)
     task.wait(0.75)
     if State.Running then
         refreshCharacter()
@@ -443,7 +444,6 @@ end
 -- e tentativa de pulo quando detectar que o personagem ficou preso.
 local FlightVelocity, FlightGyro
 local NoclipConnection
-local OriginalCollisions = {}
 local SavedAutoRotate
 
 -- Atravessa somente paredes/pecas com o proprio personagem enquanto ativo.
@@ -463,7 +463,16 @@ local function setCharacterNoclip(enabled)
             end
         end
         applyNoClip()
-        NoclipConnection = RunService.Stepped:Connect(applyNoClip)
+        if Character and Character.Parent then
+            NoclipConnection = Character.DescendantAdded:Connect(function(part)
+                if part:IsA("BasePart") then
+                    if OriginalCollisions[part] == nil then
+                        OriginalCollisions[part] = part.CanCollide
+                    end
+                    part.CanCollide = false
+                end
+            end)
+        end
     else
         if NoclipConnection then
             NoclipConnection:Disconnect()
@@ -711,11 +720,10 @@ end
 
 local function pressionarTecla1ParaEquiparPicareta()
     -- Depois da venda, pressiona 1 para selecionar o primeiro slot.
-    local inputManager = game:GetService("VirtualInputManager")
     local ok, err = pcall(function()
-        inputManager:SendKeyEvent(true, Enum.KeyCode.One, false, game)
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.One, false, game)
         task.wait(0.08)
-        inputManager:SendKeyEvent(false, Enum.KeyCode.One, false, game)
+        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.One, false, game)
     end)
     if not ok then
         warn("[XLZ] Nao foi possivel pressionar 1 para equipar a picareta: " .. tostring(err))
@@ -776,6 +784,7 @@ local CONFIG = {
 	PosicaoVenda = Vector3.new(2933.27, 4.13, 3183.48),
 	AlturaLevantadaTp = 18,
 	EsperaCarregarMapa = 0.35,
+	EsperaDentroCarroAntesVenda = 2,
 	PosicaoRetorno = Vector3.new(386.17, 5.08, 2121.79),
 	VelocidadeAproximacaoNpc = 18,
 	DistanciaParadaNpc = 3.5,
@@ -1135,7 +1144,7 @@ local function executarVendaERetorno()
 	end
 
 	teleporteLivre(destinoVendaLevantado, carro)
-	task.wait(CONFIG.EsperaCarregarMapa)
+	task.wait(CONFIG.EsperaDentroCarroAntesVenda)
 
 	sairDoCarro()
 	task.wait(0.1)
