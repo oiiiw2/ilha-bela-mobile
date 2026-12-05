@@ -701,7 +701,7 @@ local CONFIG = {
 	RaioDetectarCarro = 300,
 	PosicaoVenda = Vector3.new(2933.27, 4.13, 3183.48),
 	AlturaLevantadaTp = 18,
-	EsperaCarregarMapa = 1.0,
+	EsperaCarregarMapa = 0.35, -- valor original: tempo antes de sair do carro ao voltar para a mina
 	PosicaoRetorno = Vector3.new(386.17, 5.08, 2121.79),
 	VelocidadeAproximacaoNpc = 18,
 	DistanciaParadaNpc = 3.5,
@@ -901,22 +901,77 @@ local function sairDoCarro()
 	character:PivotTo(hrp.CFrame * CFrame.new(0, 2.5, -3.5))
 end
 
-local function teleporteLivre(cfDestino, carro)
+-- Calcula uma altura segura para o carro na volta à mina.
+-- Usa o bounding box do modelo e um raycast que considera apenas superfícies colidiveis.
+local function calcularDestinoSeguroDoCarro(carro, cfDestino)
+	if not carro or not carro.Parent then
+		return cfDestino
+	end
+
+	local ok, pivotAtual, boxCFrame, boxSize = pcall(function()
+		local pivot = carro:GetPivot()
+		local box, size = carro:GetBoundingBox()
+		return pivot, box, size
+	end)
+	if not ok or not pivotAtual or not boxCFrame or not boxSize then
+		return cfDestino
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {carro, player.Character}
+	params.RespectCanCollide = true
+
+	local origem = Vector3.new(cfDestino.Position.X, cfDestino.Position.Y + 250, cfDestino.Position.Z)
+	local resultado = workspace:Raycast(origem, Vector3.new(0, -500, 0), params)
+	if not resultado then
+		-- Se nao houver superficie detectavel, conserva a altura original configurada.
+		return cfDestino
+	end
+
+	local offsetBoundingBox = pivotAtual:ToObjectSpace(boxCFrame)
+	local novoPivot = CFrame.new(cfDestino.Position) * cfDestino.Rotation
+	local novoBox = novoPivot * offsetBoundingBox
+	local parteInferior = novoBox.Position.Y - (boxSize.Y * 0.5)
+	local folgaDoChao = 1.25
+	local ajusteY = (resultado.Position.Y + folgaDoChao) - parteInferior
+
+	return novoPivot + Vector3.new(0, ajusteY, 0)
+end
+
+local function zerarVelocidadeDoCarro(carro)
+	if not carro or not carro.Parent then return end
+	for _, obj in ipairs(carro:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			pcall(function()
+				obj.AssemblyLinearVelocity = Vector3.zero
+				obj.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
+	end
+end
+
+local function teleporteLivre(cfDestino, carro, ajustarAoSolo)
 	local character, hrp = obterPersonagem()
 	if not character or not hrp then
 		return false
 	end
 
-	if carro then
-		local base = carro.PrimaryPart or carro:FindFirstChildWhichIsA("BasePart", true)
-		if base then
-			local offsetCar = base.CFrame:ToObjectSpace(hrp.CFrame)
-			carro:PivotTo(cfDestino)
-			character:PivotTo(base.CFrame * offsetCar)
-		else
-			carro:PivotTo(cfDestino)
-			character:PivotTo(cfDestino * CFrame.new(0, 2, 0))
+	if carro and carro.Parent then
+		-- Mantem o personagem na mesma posicao relativa ao pivot real do modelo,
+		-- sem depender da primeira BasePart encontrada.
+		local pivotAntes = carro:GetPivot()
+		local offsetPersonagem = pivotAntes:ToObjectSpace(character:GetPivot())
+		local destinoFinal = cfDestino
+		if ajustarAoSolo then
+			destinoFinal = calcularDestinoSeguroDoCarro(carro, cfDestino)
 		end
+
+		carro:PivotTo(destinoFinal)
+		zerarVelocidadeDoCarro(carro)
+		RunService.Heartbeat:Wait()
+		zerarVelocidadeDoCarro(carro)
+		character:PivotTo(carro:GetPivot() * offsetPersonagem)
 	else
 		character:PivotTo(cfDestino)
 	end
@@ -1067,7 +1122,7 @@ local function executarVendaERetorno()
 
     -- Aguarda um segundo sentado antes de mover o veiculo para a venda.
     task.wait(1)
-	teleporteLivre(destinoVendaLevantado, carro)
+	teleporteLivre(destinoVendaLevantado, carro, false)
 	task.wait(2)
 
 	sairDoCarro()
@@ -1078,7 +1133,7 @@ local function executarVendaERetorno()
 		warn("ProximityPrompt de 'Vender Minérios' não encontrado após sair do carro.")
 		entrarNoCarro(carro, assento)
 		task.wait(0.05)
-		teleporteLivre(destinoRetornoLevantado, carro)
+		teleporteLivre(destinoRetornoLevantado, carro, true)
 		task.wait(CONFIG.EsperaCarregarMapa)
 		sairDoCarro()
 		task.wait(0.1)
@@ -1091,7 +1146,7 @@ local function executarVendaERetorno()
         warn("[PRIME X] Nao foi possivel chegar ao vendedor; venda cancelada.")
         entrarNoCarro(carro, assento)
         task.wait(0.05)
-        teleporteLivre(destinoRetornoLevantado, carro)
+        teleporteLivre(destinoRetornoLevantado, carro, true)
         task.wait(CONFIG.EsperaCarregarMapa)
         sairDoCarro()
         task.wait(0.1)
@@ -1130,7 +1185,7 @@ local function executarVendaERetorno()
 
 	entrarNoCarro(carro, assento)
 	task.wait(0.05)
-	teleporteLivre(destinoRetornoLevantado, carro)
+	teleporteLivre(destinoRetornoLevantado, carro, true)
 	task.wait(CONFIG.EsperaCarregarMapa)
 	sairDoCarro()
 	task.wait(0.1)
