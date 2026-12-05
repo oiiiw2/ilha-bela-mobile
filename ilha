@@ -41,24 +41,7 @@ local Gui = Instance.new("ScreenGui")
 Gui.Name = "PRIMEXPanel"
 Gui.ResetOnSpawn = false
 Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-Gui.DisplayOrder = 1000
 Gui.Parent = PlayerGui
-
--- Camada de protecao: escurece a tela e recebe os cliques fora da bolinha
--- enquanto a mineracao estiver ativa. A bolinha fica acima desta camada.
-local InputShield = Instance.new("TextButton")
-InputShield.Name = "BloqueioDeToques"
-InputShield.Size = UDim2.fromScale(1, 1)
-InputShield.Position = UDim2.fromScale(0, 0)
-InputShield.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-InputShield.BackgroundTransparency = 0.62
-InputShield.BorderSizePixel = 0
-InputShield.Text = ""
-InputShield.AutoButtonColor = false
-InputShield.Active = true
-InputShield.Visible = false
-InputShield.ZIndex = 10
-InputShield.Parent = Gui
 
 local OpenButton = Instance.new("TextButton")
 OpenButton.Name = "BotaoMinerador"
@@ -72,7 +55,6 @@ OpenButton.TextSize = 11
 OpenButton.Font = Enum.Font.GothamBold
 OpenButton.AutoButtonColor = false
 OpenButton.Active = true
-OpenButton.ZIndex = 20
 OpenButton.Parent = Gui
 Instance.new("UICorner", OpenButton).CornerRadius = UDim.new(1, 0)
 
@@ -93,7 +75,6 @@ PickaxeIcon.Text = "⛏"
 PickaxeIcon.TextColor3 = WHITE
 PickaxeIcon.TextSize = 31
 PickaxeIcon.Active = false
-PickaxeIcon.ZIndex = 21
 PickaxeIcon.Parent = OpenButton
 
 local CounterBadge = Instance.new("TextLabel")
@@ -108,7 +89,6 @@ CounterBadge.Text = "0/9"
 CounterBadge.TextColor3 = WHITE
 CounterBadge.TextSize = 10
 CounterBadge.Active = false
-CounterBadge.ZIndex = 21
 CounterBadge.Parent = OpenButton
 Instance.new("UICorner", CounterBadge).CornerRadius = UDim.new(1, 0)
 
@@ -1382,9 +1362,6 @@ end
 local function atualizarMineradorUI()
     CounterBadge.Text = tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
     orbStroke.Color = State.Mining and Color3.fromRGB(120, 120, 120) or EDGE
-    -- Ativo: tela escurecida e cliques bloqueados fora da bolinha.
-    -- Pausado: camada removida e tela normal.
-    InputShield.Visible = State.Mining
 end
 
 alternarMinerador = function()
