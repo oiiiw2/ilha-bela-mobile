@@ -41,27 +41,76 @@ local Gui = Instance.new("ScreenGui")
 Gui.Name = "PRIMEXPanel"
 Gui.ResetOnSpawn = false
 Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+Gui.DisplayOrder = 1000
 Gui.Parent = PlayerGui
+
+-- Camada de protecao: escurece a tela e recebe os cliques fora da bolinha
+-- enquanto a mineracao estiver ativa. A bolinha fica acima desta camada.
+local InputShield = Instance.new("TextButton")
+InputShield.Name = "BloqueioDeToques"
+InputShield.Size = UDim2.fromScale(1, 1)
+InputShield.Position = UDim2.fromScale(0, 0)
+InputShield.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+InputShield.BackgroundTransparency = 0.62
+InputShield.BorderSizePixel = 0
+InputShield.Text = ""
+InputShield.AutoButtonColor = false
+InputShield.Active = true
+InputShield.Visible = false
+InputShield.ZIndex = 10
+InputShield.Parent = Gui
 
 local OpenButton = Instance.new("TextButton")
 OpenButton.Name = "BotaoMinerador"
-OpenButton.Size = UDim2.fromOffset(50, 50)
-OpenButton.Position = UDim2.new(0, 18, 0.5, -25)
+OpenButton.Size = UDim2.fromOffset(76, 76)
+OpenButton.Position = UDim2.new(0, 18, 0.5, -38)
 OpenButton.BackgroundColor3 = BLACK
 OpenButton.BorderSizePixel = 0
-OpenButton.Text = "0/9"
+OpenButton.Text = ""
 OpenButton.TextColor3 = WHITE
 OpenButton.TextSize = 11
 OpenButton.Font = Enum.Font.GothamBold
 OpenButton.AutoButtonColor = false
 OpenButton.Active = true
+OpenButton.ZIndex = 20
 OpenButton.Parent = Gui
 Instance.new("UICorner", OpenButton).CornerRadius = UDim.new(1, 0)
 
 local orbStroke = Instance.new("UIStroke")
 orbStroke.Color = EDGE
-orbStroke.Thickness = 1.25
+orbStroke.Thickness = 1.5
 orbStroke.Parent = OpenButton
+
+-- Icone monocromatico e contador compacto dentro da bolinha.
+local PickaxeIcon = Instance.new("TextLabel")
+PickaxeIcon.Name = "IconePicareta"
+PickaxeIcon.BackgroundTransparency = 1
+PickaxeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+PickaxeIcon.Position = UDim2.new(0.5, 0, 0.39, 0)
+PickaxeIcon.Size = UDim2.fromOffset(42, 38)
+PickaxeIcon.Font = Enum.Font.GothamBold
+PickaxeIcon.Text = "⛏"
+PickaxeIcon.TextColor3 = WHITE
+PickaxeIcon.TextSize = 31
+PickaxeIcon.Active = false
+PickaxeIcon.ZIndex = 21
+PickaxeIcon.Parent = OpenButton
+
+local CounterBadge = Instance.new("TextLabel")
+CounterBadge.Name = "ContadorMinerios"
+CounterBadge.AnchorPoint = Vector2.new(0.5, 1)
+CounterBadge.Position = UDim2.new(0.5, 0, 1, -8)
+CounterBadge.Size = UDim2.fromOffset(42, 17)
+CounterBadge.BackgroundColor3 = Color3.fromRGB(38, 38, 38)
+CounterBadge.BorderSizePixel = 0
+CounterBadge.Font = Enum.Font.GothamBold
+CounterBadge.Text = "0/9"
+CounterBadge.TextColor3 = WHITE
+CounterBadge.TextSize = 10
+CounterBadge.Active = false
+CounterBadge.ZIndex = 21
+CounterBadge.Parent = OpenButton
+Instance.new("UICorner", CounterBadge).CornerRadius = UDim.new(1, 0)
 
 -- Arrastar a bolinha; um toque/clique sem arrastar ativa ou desativa a mineracao.
 local draggingOrb = false
@@ -1331,8 +1380,11 @@ end
 
 -- A bolinha mostra o contador e controla o inicio/pausa do minerador.
 local function atualizarMineradorUI()
-    OpenButton.Text = tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
+    CounterBadge.Text = tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
     orbStroke.Color = State.Mining and Color3.fromRGB(120, 120, 120) or EDGE
+    -- Ativo: tela escurecida e cliques bloqueados fora da bolinha.
+    -- Pausado: camada removida e tela normal.
+    InputShield.Visible = State.Mining
 end
 
 alternarMinerador = function()
