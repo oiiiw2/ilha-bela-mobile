@@ -1,6 +1,6 @@
 --[[
     PRIME X - AUTO MINERADOR MOBILE
-    Painel simples, arrastavel e minimizavel.
+    Bolinha preta arrastavel com contador e controle de mineracao.
     Mantida a logica original de mineracao, venda e retorno.
 ]]
 
@@ -32,11 +32,10 @@ end
 local oldGui = PlayerGui:FindFirstChild("PRIMEXPanel")
 if oldGui then oldGui:Destroy() end
 
--- Interface PRIME X: tema preto, orb flutuante e contador externo.
+-- Interface minima: apenas uma bolinha preta com contador.
 local BLACK = Color3.fromRGB(0, 0, 0)
-local BLACK2 = Color3.fromRGB(8, 8, 8)
-local EDGE = Color3.fromRGB(48, 48, 48)
 local WHITE = Color3.fromRGB(245, 245, 245)
+local EDGE = Color3.fromRGB(48, 48, 48)
 
 local Gui = Instance.new("ScreenGui")
 Gui.Name = "PRIMEXPanel"
@@ -44,187 +43,75 @@ Gui.ResetOnSpawn = false
 Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 Gui.Parent = PlayerGui
 
-local Frame = Instance.new("Frame")
-Frame.Name = "MineradorPanel"
-Frame.Size = UDim2.fromOffset(310, 220)
-Frame.Position = UDim2.new(0.5, -155, 0.5, -110)
-Frame.BackgroundColor3 = BLACK
-Frame.BorderSizePixel = 0
-Frame.Active = true
-Frame.Visible = false
-Frame.Parent = Gui
-Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 10)
-
-local outline = Instance.new("UIStroke")
-outline.Color = EDGE
-outline.Thickness = 1.25
-outline.Parent = Frame
-
-local TopBar = Instance.new("Frame")
-TopBar.Name = "TopBar"
-TopBar.Size = UDim2.new(1, 0, 0, 42)
-TopBar.BackgroundColor3 = BLACK
-TopBar.BorderSizePixel = 0
-TopBar.Parent = Frame
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
-
-local DragArea = Instance.new("TextLabel")
-DragArea.Name = "DragArea"
-DragArea.Position = UDim2.fromOffset(12, 0)
-DragArea.Size = UDim2.new(1, -24, 1, 0)
-DragArea.BackgroundTransparency = 1
-DragArea.Text = "PRIME X  |  AUTO MINERADOR"
-DragArea.TextColor3 = WHITE
-DragArea.TextSize = 13
-DragArea.Font = Enum.Font.GothamBold
-DragArea.TextXAlignment = Enum.TextXAlignment.Left
-DragArea.Active = true
-DragArea.Parent = TopBar
-
-local Content = Instance.new("Frame")
-Content.Name = "ConteudoMinerador"
-Content.Position = UDim2.fromOffset(0, 48)
-Content.Size = UDim2.new(1, 0, 1, -54)
-Content.BackgroundTransparency = 1
-Content.Parent = Frame
-
-local function makeLabel(parent, text, y, height, size)
-    local label = Instance.new("TextLabel")
-    label.Position = UDim2.fromOffset(12, y)
-    label.Size = UDim2.new(1, -24, 0, height)
-    label.BackgroundTransparency = 1
-    label.Text = text
-    label.TextColor3 = WHITE
-    label.TextSize = size or 11
-    label.Font = Enum.Font.GothamMedium
-    label.TextWrapped = true
-    label.TextXAlignment = Enum.TextXAlignment.Left
-    label.Parent = parent
-    return label
-end
-
-local MinerStatus = makeLabel(Content, "Status: Aguardando inicio", 2, 36, 11)
-makeLabel(Content, "VELOCIDADE DE ANDADA", 42, 22, 10)
-
-local SpeedBox = Instance.new("TextBox")
-SpeedBox.Name = "Velocidade"
-SpeedBox.Position = UDim2.fromOffset(12, 66)
-SpeedBox.Size = UDim2.fromOffset(78, 30)
-SpeedBox.BackgroundColor3 = BLACK2
-SpeedBox.BorderSizePixel = 0
-SpeedBox.TextColor3 = WHITE
-SpeedBox.Font = Enum.Font.GothamBold
-SpeedBox.TextSize = 13
-SpeedBox.Text = "16"
-SpeedBox.ClearTextOnFocus = false
-SpeedBox.Parent = Content
-Instance.new("UICorner", SpeedBox).CornerRadius = UDim.new(0, 6)
-local speedStroke = Instance.new("UIStroke")
-speedStroke.Color = EDGE
-speedStroke.Parent = SpeedBox
-
-local MinerStart = Instance.new("TextButton")
-MinerStart.Name = "AtivarMinerador"
-MinerStart.Position = UDim2.fromOffset(12, 106)
-MinerStart.Size = UDim2.new(1, -24, 0, 38)
-MinerStart.BackgroundColor3 = BLACK2
-MinerStart.BorderSizePixel = 0
-MinerStart.Text = "ATIVAR AUTO MINERADOR"
-MinerStart.TextColor3 = WHITE
-MinerStart.TextSize = 12
-MinerStart.Font = Enum.Font.GothamBold
-MinerStart.AutoButtonColor = true
-MinerStart.Parent = Content
-Instance.new("UICorner", MinerStart).CornerRadius = UDim.new(0, 7)
-local startStroke = Instance.new("UIStroke")
-startStroke.Color = EDGE
-startStroke.Parent = MinerStart
-
--- Contador fica fora do painel e continua visivel com o painel fechado.
-local MinerActivity = Instance.new("TextLabel")
-MinerActivity.Name = "ContadorMinerios"
-MinerActivity.Position = UDim2.new(0, 18, 0.5, 30)
-MinerActivity.Size = UDim2.fromOffset(190, 28)
-MinerActivity.BackgroundColor3 = BLACK
-MinerActivity.BorderSizePixel = 0
-MinerActivity.Text = "Minerios: 0/9"
-MinerActivity.TextColor3 = WHITE
-MinerActivity.TextSize = 11
-MinerActivity.Font = Enum.Font.GothamBold
-MinerActivity.TextXAlignment = Enum.TextXAlignment.Left
-MinerActivity.Parent = Gui
-Instance.new("UICorner", MinerActivity).CornerRadius = UDim.new(0, 6)
-local counterStroke = Instance.new("UIStroke")
-counterStroke.Color = EDGE
-counterStroke.Parent = MinerActivity
-
--- Unica bolinha preta para abrir/fechar o painel. Ela tambem pode ser arrastada.
 local OpenButton = Instance.new("TextButton")
-OpenButton.Name = "BotaoFlutuante"
-OpenButton.Size = UDim2.fromOffset(42, 42)
-OpenButton.Position = UDim2.new(0, 18, 0.5, -22)
+OpenButton.Name = "BotaoMinerador"
+OpenButton.Size = UDim2.fromOffset(50, 50)
+OpenButton.Position = UDim2.new(0, 18, 0.5, -25)
 OpenButton.BackgroundColor3 = BLACK
 OpenButton.BorderSizePixel = 0
-OpenButton.Text = "P"
+OpenButton.Text = "0/9"
 OpenButton.TextColor3 = WHITE
-OpenButton.TextSize = 14
+OpenButton.TextSize = 11
 OpenButton.Font = Enum.Font.GothamBold
 OpenButton.AutoButtonColor = false
+OpenButton.Active = true
 OpenButton.Parent = Gui
 Instance.new("UICorner", OpenButton).CornerRadius = UDim.new(1, 0)
+
 local orbStroke = Instance.new("UIStroke")
 orbStroke.Color = EDGE
 orbStroke.Thickness = 1.25
 orbStroke.Parent = OpenButton
 
-local function makeDraggable(handle, target)
-    local dragging = false
-    local dragInput = nil
-    local dragStart = nil
-    local startPosition = nil
+-- Arrastar a bolinha; um toque/clique sem arrastar ativa ou desativa a mineracao.
+local draggingOrb = false
+local draggedOrb = false
+local dragInput = nil
+local dragStart = nil
+local orbStart = nil
+local alternarMinerador
 
-    handle.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            startPosition = target.Position
-            dragInput = input
+OpenButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        draggingOrb = true
+        draggedOrb = false
+        dragInput = input
+        dragStart = input.Position
+        orbStart = OpenButton.Position
+    end
+end)
+
+OpenButton.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if draggingOrb and (input == dragInput
+        or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        local delta = input.Position - dragStart
+        if delta.Magnitude > 6 then
+            draggedOrb = true
         end
-    end)
+        OpenButton.Position = UDim2.new(
+            orbStart.X.Scale, orbStart.X.Offset + delta.X,
+            orbStart.Y.Scale, orbStart.Y.Offset + delta.Y
+        )
+    end
+end)
 
-    handle.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
+UIS.InputEnded:Connect(function(input)
+    if draggingOrb and (input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch) then
+        draggingOrb = false
+        dragInput = nil
+        if not draggedOrb and alternarMinerador then
+            alternarMinerador()
         end
-    end)
-
-    UIS.InputChanged:Connect(function(input)
-        if dragging and (input == dragInput
-            or input.UserInputType == Enum.UserInputType.MouseMovement) then
-            local delta = input.Position - dragStart
-            target.Position = UDim2.new(
-                startPosition.X.Scale, startPosition.X.Offset + delta.X,
-                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
-            )
-        end
-    end)
-
-    UIS.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-            dragInput = nil
-        end
-    end)
-end
-
-makeDraggable(DragArea, Frame)
-makeDraggable(OpenButton, OpenButton)
-
-OpenButton.Activated:Connect(function()
-    Frame.Visible = not Frame.Visible
+    end
 end)
 
 -- =========================================================
@@ -241,7 +128,7 @@ end)
     - Cooldown individual de 20 segundos por minerio
     - Vende automaticamente a cada 9 minerios (90 de inventario)
     - Retorna e continua minerando sem desligar o painel
-    - Status integrado ao painel principal, com indicador verde quando ativo
+    - Contador e controle em uma unica bolinha flutuante
 ]]
 
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -1074,7 +961,7 @@ local function voarDevagarAteNpc(parteNpc)
 		end
 	end
 
-	return false
+	return true
 end
 
 local function segurarAteAbrirMenuVenda(prompt, parteNpc)
@@ -1178,6 +1065,8 @@ local function executarVendaERetorno()
 		return false
 	end
 
+    -- Aguarda um segundo sentado antes de mover o veiculo para a venda.
+    task.wait(1)
 	teleporteLivre(destinoVendaLevantado, carro)
 	task.wait(2)
 
@@ -1385,44 +1274,37 @@ local function miningLoop()
     State.Status = "Mineracao desligada"
 end
 
--- Interface do Auto Minerador.
+-- A bolinha mostra o contador e controla o inicio/pausa do minerador.
 local function atualizarMineradorUI()
-    local ativo = State.Mining
-    MinerStart.Text = ativo and "DESATIVAR AUTO MINERADOR" or "ATIVAR AUTO MINERADOR"
-    MinerStart.BackgroundColor3 = BLACK2
-    MinerStatus.Text = (ativo and "Status: ATIVO | " or "Status: INATIVO | ") .. tostring(State.Status)
-    MinerActivity.Text = "Minerios: " .. tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
+    OpenButton.Text = tostring(MineriosDesdeVenda) .. "/" .. tostring(ORES_POR_VENDA)
+    orbStroke.Color = State.Mining and Color3.fromRGB(120, 120, 120) or EDGE
 end
 
-MinerStart.MouseButton1Click:Connect(function()
+alternarMinerador = function()
     if not State.Running then return end
-    State.Mining = not State.Mining
-    if State.Mining then
+
+    if not State.Mining then
         -- Mantem a regra original: a picareta precisa estar equipada ao iniciar.
         if not hasEquippedPickaxe() then
-            State.Mining = false
-            State.Status = "Equipe a picareta na mao antes de ativar"
+            State.Status = "Equipe a picareta antes de iniciar"
+            warn("[PRIME X] Equipe a picareta antes de iniciar a mineracao.")
             atualizarMineradorUI()
             return
         end
-        State.Status = "Picareta na mao; iniciando mineracao"
+        State.Mining = true
+        State.Status = "Mineracao iniciada"
         task.spawn(miningLoop)
     else
+        State.Mining = false
         stopFlight()
         pararCameraMineracao(true)
         SavedCameraType, SavedCameraSubject = nil, nil
         SavedMinZoom, SavedMaxZoom = nil, nil
-        State.Status = "Mineracao desligada"
+        State.Status = "Mineracao pausada"
     end
-    atualizarMineradorUI()
-end)
 
-SpeedBox.Text = tostring(State.Speed)
-SpeedBox.FocusLost:Connect(function()
-    local value = tonumber(SpeedBox.Text)
-    if value then State.Speed = math.clamp(value, 8, 100) end
-    SpeedBox.Text = tostring(State.Speed)
-end)
+    atualizarMineradorUI()
+end
 
 task.spawn(function()
     while Gui.Parent and State.Running do
